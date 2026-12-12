@@ -72,13 +72,13 @@ class LinearKnowledgeModel:
         rules = [f"Base consumption (bias): `{self.bias:.2f} kwh/day`"]
         for name, w in zip(self.feature_names, self.weights):
             direction = "increases" if w >= 0 else "decreases"
-            rules.append(f"• Per unit increase in `{name}`, energy **{direction}** by `{abs(w):.3f} kwh`")
+            rules.append(f"- Per unit increase in `{name}`, energy **{direction}** by `{abs(w):.3f} kwh`")
         return rules
 
 def generate_energy_dataset(n_samples=300, seed=42):
     np.random.seed(seed)
     area_sqm = np.random.uniform(40, 220, n_samples) # home size (m^2)
-    temp_diff = np.random.uniform(0, 25, n_samples) # |indoor 21°C - outdoor °C|
+    temp_diff = np.random.uniform(0, 25, n_samples) # abs(indoor 21C - outdoor C)
     occupants = np.random.randint(1, 6, n_samples) # number of residents
     insulation_score = np.random.uniform(1, 10, n_samples) # 1 (poor) to 10 (passive house)
 
@@ -102,27 +102,97 @@ def generate_energy_dataset(n_samples=300, seed=42):
     })
     return df
 
-def style_dark_chart(fig, ax):
-    """Makes matplotlib plots blend seamlessly with streamlit's dark UI."""
+def style_chart(fig, ax):
+    """Formats matplotlib plots cleanly with comfortable font sizes."""
     fig.patch.set_alpha(0.0)
     ax.patch.set_alpha(0.0)
-    ax.tick_params(colors="#cbd5e1")
+    ax.tick_params(colors="#cbd5e1", labelsize=10.5)
     ax.xaxis.label.set_color("#e2e8f0")
+    ax.xaxis.label.set_fontsize(11.5)
     ax.yaxis.label.set_color("#e2e8f0")
+    ax.yaxis.label.set_fontsize(11.5)
     ax.title.set_color("#f8fafc")
+    ax.title.set_fontsize(13)
     for spine in ax.spines.values():
         spine.set_edgecolor("#475569")
-    ax.grid(True, linestyle="--", alpha=0.2, color="#94a3b8")
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.grid(True, linestyle=":", alpha=0.25, color="#94a3b8")
 
 def run_ui():
     st.set_page_config(
         page_title="Krm linear regression engine",
-        page_icon="⚡",
         layout="wide"
     )
 
-    st.title("⚡ Knowledge representation & modeling: linear regression")
-    st.caption("**Domain:** Residential energy consumption modeling  |  **Paradigm:** Parametric symbolic-numeric knowledge base")
+    # Global proportionate typography and spacing
+    st.markdown(
+        """
+        <style>
+        html, body, [class*="css"] {
+            font-size: 17px;
+        }
+        .block-container {
+            padding-top: 1.2rem;
+            padding-bottom: 2.5rem;
+        }
+        h1 {
+            font-size: 2.3rem !important;
+            margin-bottom: 0.4rem !important;
+        }
+        h2, h3 {
+            font-size: 1.45rem !important;
+            margin-bottom: 0.75rem !important;
+        }
+        .subtitle-block {
+            font-size: 1.2rem;
+            line-height: 1.65;
+            margin-top: 0;
+            margin-bottom: 1.4rem;
+            color: #cbd5e1;
+        }
+        [data-testid="stMetricLabel"] p {
+            font-size: 1.15rem !important;
+            font-weight: 500 !important;
+        }
+        [data-testid="stMetricValue"] {
+            font-size: 2.2rem !important;
+        }
+        .stMarkdown p, .stMarkdown li {
+            font-size: 1.08rem !important;
+            line-height: 1.65 !important;
+        }
+        .stMarkdown code {
+            font-size: 0.98rem !important;
+            padding: 0.15rem 0.35rem !important;
+        }
+        [data-testid="stWidgetLabel"] p {
+            font-size: 1.05rem !important;
+        }
+        button[data-baseweb="tab"] p {
+            font-size: 1.08rem !important;
+        }
+        [data-testid="stSidebar"] h2 {
+            font-size: 1.35rem !important;
+        }
+        [data-testid="stSidebar"] .stMarkdown p {
+            font-size: 1.02rem !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+
+    st.title("Knowledge representation & modeling: linear regression")
+    st.markdown(
+        """
+        <div class="subtitle-block">
+            <strong>Domain:</strong> Residential energy consumption modeling<br>
+            <strong>Paradigm:</strong> Parametric symbolic-numeric knowledge base
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
 
     # Sidebar: knowledge acquisition configuration
     with st.sidebar:
@@ -164,7 +234,7 @@ def run_ui():
     model.fit(X_train, y_train, feature_names=features)
     metrics = model.evaluate(X_test, y_test)
 
-    # Top metrics row inside clean bordered containers
+    # Top metrics row
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("R² score (variance explained)", f"{metrics['r2']:.4f}")
     m2.metric("Rmse (avg error)", f"{metrics['rmse']:.2f} kwh")
@@ -173,57 +243,58 @@ def run_ui():
 
     st.divider()
 
-    # Left: extracted knowledge base | Right: interactive inference engine
+    # Left: extracted knowledge base
+    # Right: interactive inference engine
     left_col, right_col = st.columns([1.15, 1], gap="large")
 
     with left_col:
         st.subheader("2. Extracted knowledge base (learned rules)")
         with st.container(border=True):
-            st.info("Unlike black-box models, linear regression stores knowledge explicitly as interpretable weights:")
+            st.markdown("*Linear regression stores domain knowledge explicitly as interpretable feature weights:*")
             for rule in model.export_knowledge_rules():
                 st.markdown(rule)
 
-        tab_fit, tab_weights = st.tabs(["📈 Inference accuracy", "⚖️ Weight sensitivity & loss"])
+        tab_fit, tab_weights = st.tabs(["Inference accuracy", "Weight sensitivity & loss"])
 
         with tab_fit:
-            fig, ax = plt.subplots(figsize=(6.5, 4))
+            fig, ax = plt.subplots(figsize=(6.5, 4.1))
             y_pred_test = model.predict(X_test)
-            ax.scatter(y_test, y_pred_test, alpha=0.75, color="#38bdf8", edgecolors="#0284c7", label="Test observations")
-            ax.plot([y_test.min(), y_test.max()], [y_test.min(), y_test.max()], "--", color="#f87171", lw=2, label="Ideal knowledge fit")
+            ax.scatter(y_test, y_pred_test, alpha=0.75, color="#4f8bf9", edgecolors="#1d4ed8", s=40, label="Test observations")
+            ax.plot([y_test.min(), y_test.max()], [y_test.min(), y_test.max()], "--", color="#ef4444", lw=2, label="Ideal knowledge fit")
             ax.set_xlabel("Actual energy consumption (kwh)")
             ax.set_ylabel("Inferred energy consumption (kwh)")
             ax.set_title("Inference accuracy on unseen facts")
-            legend = ax.legend(facecolor="#1e293b", edgecolor="#475569", labelcolor="#f8fafc")
-            style_dark_chart(fig, ax)
+            ax.legend(facecolor="#1e293b", edgecolor="#475569", labelcolor="#f8fafc", fontsize=10)
+            style_chart(fig, ax)
             st.pyplot(fig)
 
         with tab_weights:
-            fig_w, ax_w = plt.subplots(figsize=(6.5, 3.5))
-            colors = ["#34d399" if w >= 0 else "#f87171" for w in model.weights]
-            ax_w.barh(features, model.weights, color=colors)
+            fig_w, ax_w = plt.subplots(figsize=(6.5, 3.6))
+            colors = ["#3b82f6" if w >= 0 else "#ef4444" for w in model.weights]
+            ax_w.barh(features, model.weights, color=colors, height=0.55)
             ax_w.axvline(0, color="#94a3b8", linewidth=1)
             ax_w.set_xlabel("Learned weight value (kwh per unit)")
             ax_w.set_title("Symbolic parameter sensitivity")
-            style_dark_chart(fig_w, ax_w)
+            style_chart(fig_w, ax_w)
             st.pyplot(fig_w)
 
             if method == "gradient_descent":
-                fig_l, ax_l = plt.subplots(figsize=(6.5, 2.8))
-                ax_l.plot(model.loss_history, color="#fbbf24", lw=2)
+                fig_l, ax_l = plt.subplots(figsize=(6.5, 2.9))
+                ax_l.plot(model.loss_history, color="#eab308", lw=2)
                 ax_l.set_xlabel("Epoch")
                 ax_l.set_ylabel("Mse loss")
                 ax_l.set_title("Knowledge acquisition convergence curve")
-                style_dark_chart(fig_l, ax_l)
+                style_chart(fig_l, ax_l)
                 st.pyplot(fig_l)
 
     with right_col:
         st.subheader("3. Deductive inference simulator")
         with st.container(border=True):
-            st.write("Input new household facts to query the knowledge model:")
+            st.markdown("Input new household facts to query the knowledge model:")
             in_area = st.slider("Home area (m²)", 40.0, 220.0, 110.0)
             in_temp = st.slider("Outdoor-indoor temp difference (°C)", 0.0, 25.0, 12.0)
             in_occ = st.number_input("Number of occupants", 1, 8, 3)
-            in_ins = st.slider("Insulation rating (1–10)", 1.0, 10.0, 6.5)
+            in_ins = st.slider("Insulation rating (1 to 10)", 1.0, 10.0, 6.5)
 
             query_vector = np.array([[in_area, in_temp, in_occ, in_ins]])
             predicted_kwh = model.predict(query_vector)[0]
